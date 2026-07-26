@@ -1,0 +1,508 @@
+// StylIQ — Database Schema
+// PostgreSQL (Neon) via Prisma ORM
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ============================================================
+// USER + PROFILE
+// ============================================================
+
+model User {
+  id        String   @id @default(cuid())
+  clerkId   String   @unique
+  email     String   @unique
+  name      String?
+  imageUrl  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  onboardingComplete Boolean @default(false)
+
+  profile         UserProfile?
+  preferences     UserPreferences?
+  wardrobeItems   WardrobeItem[]
+  accessories     Accessory[]
+  outfits         OutfitHistory[]
+  recommendations Recommendation[]
+  aiMemory        AiMemory[]
+  styleDna        StyleDna[]
+  weatherLookups  WeatherHistory[]
+  feedback        Feedback[]
+  chatSessions    ChatSession[]
+  shoppingChecks  ShoppingSuggestion[]
+  analyticsSnapshots WardrobeAnalyticsSnapshot[]
+  laundryEntries  Laundry[]
+  goals           StyleGoal[]
+  inspirations    OutfitInspiration[]
+
+  @@map("users")
+}
+
+model UserProfile {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Body profile
+  heightCm      Float?
+  weightKg      Float?
+  bodyType      String? // e.g. rectangle, hourglass, triangle, inverted-triangle, oval
+  shoulderWidth String? // narrow, average, broad
+
+  // Appearance
+  skinTone   String?
+  undertone  String? // warm, cool, neutral
+  hairColor  String?
+  hairStyle  String?
+  eyeColor   String?
+
+  // Demographics
+  gender     String?
+  age        Int?
+  country    String?
+  city       String?
+  climate    String? // tropical, temperate, arid, cold, etc.
+
+  // Lifestyle
+  occupation     String?
+  officeDressCode String?
+  lifestyle      String? // active, sedentary, mixed, travel-heavy...
+
+  // Style
+  favoriteColors     String[] @default([])
+  leastFavoriteColors String[] @default([])
+  favoriteBrands     String[] @default([])
+  budget             String? // low, medium, high, luxury
+  comfortPreference  String? // comfort-first, style-first, balanced
+  preferredFit       String? // slim, regular, relaxed, oversized
+  fashionConfidence  Int?    // 1-5 self-rating
+  stylePreferences   String[] @default([]) // minimalist, streetwear, old-money...
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("user_profiles")
+}
+
+model UserPreferences {
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  theme             String  @default("system") // light, dark, system
+  units             String  @default("metric") // metric, imperial
+  weeklyInsightsOptIn Boolean @default(true)
+  notificationsOptIn  Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("user_preferences")
+}
+
+// ============================================================
+// WARDROBE
+// ============================================================
+
+model WardrobeItem {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  images WardrobeImage[]
+  metadata ClothingMetadata?
+
+  // Quick-access denormalized fields (also mirrored in ClothingMetadata for query speed)
+  category    String
+  subcategory String?
+  primaryColor String?
+  brand       String?
+
+  purchaseDate DateTime?
+  price        Float?
+  currency     String   @default("USD")
+
+  isFavorite     Boolean @default(false)
+  laundryStatus  String  @default("clean") // clean, dirty, in-laundry, needs-repair
+  condition      String  @default("excellent") // excellent, good, fair, worn
+  wearCount      Int     @default(0)
+  lastWornAt     DateTime?
+  notes          String?
+
+  aiTags String[] @default([])
+  aiConfidenceScore Float?
+
+  status String @default("active") // active, archived, donated, discarded
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  outfitLinks OutfitItem[]
+
+  @@index([userId])
+  @@index([userId, category])
+  @@map("wardrobe_items")
+}
+
+model WardrobeImage {
+  id             String       @id @default(cuid())
+  wardrobeItemId String
+  wardrobeItem   WardrobeItem @relation(fields: [wardrobeItemId], references: [id], onDelete: Cascade)
+
+  cloudinaryPublicId String
+  originalUrl        String
+  processedUrl        String? // background removed / enhanced
+  thumbnailUrl        String?
+
+  isPrimary Boolean @default(true)
+  source    String  @default("camera") // camera, gallery, screenshot, batch, folder, order-import
+
+  createdAt DateTime @default(now())
+
+  @@index([wardrobeItemId])
+  @@map("wardrobe_images")
+}
+
+model ClothingMetadata {
+  id             String       @id @default(cuid())
+  wardrobeItemId String       @unique
+  wardrobeItem   WardrobeItem @relation(fields: [wardrobeItemId], references: [id], onDelete: Cascade)
+
+  category      String
+  subcategory   String?
+  primaryColor  String?
+  secondaryColor String?
+  pattern       String? // solid, striped, checked, floral, graphic...
+  material      String?
+  fabric        String?
+  texture       String?
+  fit           String? // slim, regular, relaxed, oversized
+  sleeveLength  String? // sleeveless, short, 3/4, long
+  collarType    String?
+  neckType      String?
+  buttons       Boolean?
+  pockets       Boolean?
+
+  season     String[] @default([]) // spring, summer, autumn, winter, all-season
+  occasion   String[] @default([]) // casual, formal, business, party, sport, date, wedding
+  formality  String? // very-casual, casual, smart-casual, formal, black-tie
+
+  brand String?
+  logoPresent Boolean @default(false)
+
+  graphicPresent   Boolean @default(false)
+  graphicPlacement String? // front, back, sleeve, chest, full-print
+  graphicStyle     String?
+  graphicText      String? // exact extracted printed text — flagged for occasion filtering
+
+  embroideryPresent Boolean @default(false)
+  distressed        Boolean @default(false)
+  transparency       String? // none, low, medium, high
+  genderNeutral      Boolean @default(false)
+
+  estimatedStyle  String[] @default([]) // minimalist, streetwear, old-money, etc.
+  confidenceScore Float?
+
+  rawAiResponse Json?
+  userEdited    Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("clothing_metadata")
+}
+
+model Accessory {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  type  String // shoes, watch, necklace, bracelet, ring, bag, cap, tie, belt, sunglasses
+  name  String?
+  color String?
+  brand String?
+  imageUrl String?
+
+  isFavorite Boolean @default(false)
+  wearCount  Int     @default(0)
+  lastWornAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@map("accessories")
+}
+
+// ============================================================
+// OUTFITS / RECOMMENDATIONS
+// ============================================================
+
+model Recommendation {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  context       Json    // occasion, weather snapshot, goal, chat prompt, etc.
+  items         OutfitItem[]
+  explanation   String?
+
+  comfortScore       Float?
+  weatherScore       Float?
+  professionalScore  Float?
+  trendScore         Float?
+  colorHarmonyScore  Float?
+  confidenceLevel    Float?
+
+  wasAccepted Boolean?
+  feedback    Feedback[]
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("recommendations")
+}
+
+model OutfitItem {
+  id String @id @default(cuid())
+
+  recommendationId String?
+  recommendation   Recommendation? @relation(fields: [recommendationId], references: [id], onDelete: Cascade)
+
+  outfitHistoryId String?
+  outfitHistory   OutfitHistory? @relation(fields: [outfitHistoryId], references: [id], onDelete: Cascade)
+
+  wardrobeItemId String
+  wardrobeItem   WardrobeItem @relation(fields: [wardrobeItemId], references: [id], onDelete: Cascade)
+
+  slot String // top, bottom, shoes, outerwear, accessory, layer
+
+  @@index([recommendationId])
+  @@index([outfitHistoryId])
+  @@map("outfit_items")
+}
+
+model OutfitHistory {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  items OutfitItem[]
+
+  wornDate DateTime
+  occasion String?
+  weatherSnapshot Json?
+
+  userRating Int?    // 1-5
+  aiNotes    String?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, wornDate])
+  @@map("outfit_history")
+}
+
+model StyleGoal {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  goal      String // look-taller, look-slimmer, look-muscular, professional, trendy, blend-in, stand-out...
+  isActive  Boolean @default(true)
+  createdAt DateTime @default(now())
+
+  @@map("style_goals")
+}
+
+model OutfitInspiration {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  sourceType String // pinterest, instagram, upload
+  imageUrl   String
+  analysis   Json?  // detected style attributes from the reference image
+
+  alreadyOwnedItemIds String[] @default([])
+  suggestedToBuy      Json?    // list of {category, description}
+
+  createdAt DateTime @default(now())
+
+  @@map("outfit_inspirations")
+}
+
+// ============================================================
+// AI MEMORY / STYLE DNA / LEARNING
+// ============================================================
+
+model AiMemory {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  key      String // e.g. "favorite_colors", "rejected_combo", "comfort_preference"
+  value    Json
+  weight   Float  @default(1.0) // reinforcement strength, increases with repeated signals
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, key])
+  @@map("ai_memory")
+}
+
+model StyleDna {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  archetypes Json // { "Minimalist": 60, "Streetwear": 20, "Formal": 20 }
+
+  computedAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("style_dna")
+}
+
+model Feedback {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  recommendationId String?
+  recommendation   Recommendation? @relation(fields: [recommendationId], references: [id], onDelete: Cascade)
+
+  reaction String // love-it, not-my-style, too-formal, perfect
+  comment  String?
+
+  createdAt DateTime @default(now())
+
+  @@map("feedback")
+}
+
+// ============================================================
+// CHAT (AI STYLIST)
+// ============================================================
+
+model ChatSession {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  title    String?
+  messages ChatMessage[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("chat_sessions")
+}
+
+model ChatMessage {
+  id        String      @id @default(cuid())
+  sessionId String
+  session   ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  role    String // user, assistant, system
+  content String
+  meta    Json? // attached recommendation IDs, images, follow-up question flags
+
+  createdAt DateTime @default(now())
+
+  @@index([sessionId])
+  @@map("chat_messages")
+}
+
+// ============================================================
+// WEATHER
+// ============================================================
+
+model WeatherHistory {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  city        String
+  date        DateTime
+  temperatureC Float?
+  feelsLikeC   Float?
+  humidity     Float?
+  rainProbability Float?
+  windSpeedKph Float?
+  uvIndex      Float?
+  airQualityIndex Float?
+
+  raw Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, date])
+  @@map("weather_history")
+}
+
+// ============================================================
+// SHOPPING ASSISTANT / GAP ANALYSIS
+// ============================================================
+
+model ShoppingSuggestion {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  type String // gap-fill, shopping-check, duplicate-warning
+
+  imageUrl    String?
+  analysis    Json? // matches-wardrobe, outfits-possible, is-duplicate, worth-buying, gap-solved
+  suggestion  String?
+  category    String?
+
+  status String @default("open") // open, dismissed, purchased
+
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@map("shopping_suggestions")
+}
+
+// ============================================================
+// LAUNDRY
+// ============================================================
+
+model Laundry {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  wardrobeItemId String?
+  status         String // dirty, washing, drying, clean, needs-repair
+  updatedAt      DateTime @updatedAt
+  createdAt      DateTime @default(now())
+
+  @@map("laundry")
+}
+
+// ============================================================
+// ANALYTICS SNAPSHOTS (precomputed for fast dashboard reads)
+// ============================================================
+
+model WardrobeAnalyticsSnapshot {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  period String // daily, weekly, monthly, yearly
+  data   Json   // { mostWorn, leastWorn, neverWorn, wardrobeValue, colorDistribution, seasonDistribution, costPerWear, ... }
+
+  generatedAt DateTime @default(now())
+
+  @@index([userId, period])
+  @@map("wardrobe_analytics_snapshots")
+}
